@@ -1,0 +1,42 @@
+{
+  "name": "maskbreak",
+  "version": "0.4.14",
+  "description": "Preview and install Maskbreak visitor checks on a Node app, then verify the first check in watch mode.",
+  "keywords": [
+    "maskbreak",
+    "fraud-detection",
+    "bot-detection",
+    "vpn-detection",
+    "proxy-detection",
+    "signup",
+    "cli"
+  ],
+  "bin": {
+    "maskbreak": "bin/maskbreak.js"
+  },
+  "scripts": {
+    "prepack": "node build-parser.cjs",
+    "postpack": "node -e \"for (const f of ['html', 'babel']) require('node:fs').rmSync('bin/' + f + '-parser.cjs', {force:true})\""
+  },
+  "files": [
+    "bin/maskbreak.js",
+    "bin/connect.js",
+    "bin/html-parser.cjs",
+    "bin/babel-parser.cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sentinelsup/maskbreak-cli.git"
+  },
+  "homepage": "https://maskbreak.com/integrations",
+  "bugs": {
+    "url": "https://github.com/sentinelsup/maskbreak-cli/issues"
+  },
+  "author": "Sentinel Edge Networks LTD <support@maskbreak.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
