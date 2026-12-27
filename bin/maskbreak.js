@@ -75,38 +75,35 @@ function readEnvValue(file, name) {
     return null;
 }
 
-// Does this .gitignore surely keep `name` out of git? Only plain names count, because
-// a missed exception would put the key into git. The last line that fits decides.
-// When unsure, the name is added again at the end, where it always wins.
-function gitignoreCovers(text, name) {
-    let covered = false;
-    for (const raw of text.split(/\r?\n/)) {
-        const line = raw.trimEnd();
-        if (!line || line.startsWith('#')) continue;
-        if (line.startsWith('!')) covered = false;
-        else if (/^\/?[\w.*-]+$/.test(line)) {
-            const re = new RegExp('^' + line.replace(/^\//, '').split('*').map(p => p.replace(/\./g, '\\.')).join('.*') + '$');
-            covered ||= re.test(name);
-        }
+function ensureIgnored(dir, envFile) {
+    // A worktree can have a .git file in a parent of the app.
+    for (let d = dir; ; d = path.dirname(d)) {
+        if (fs.lstatSync(path.join(d, '.git'), { throwIfNoEntry: false })) break;
+        if (path.dirname(d) === d) return;
     }
-    return covered;
-}
 
-// Asks git itself. null: there is no git here or it can't answer.
-function git(dir, ...args) {
-    const { status } = runGit(dir, args);
-    return status === 0 ? true : status === 1 ? false : null;
+    const gi = projectFile(dir, '.gitignore');
+    const unknown = new Error(`Git could not verify that ${envFile} is untracked and ignored. The key was not saved. ` +
+        'Check your Git installation and repository, or set MASKBREAK_API_KEY yourself.');
+    // An ignore rule cannot protect a tracked file. Require a successful, empty index query.
+    const tracked = runGit(dir, ['ls-files', '--', envFile]);
+    if (tracked.error || tracked.status !== 0) throw unknown;
+    if (tracked.stdout !== '') throw new Error(`${envFile} is already in git, so a key saved there would be shared with your next commit. ` +
+        `Run git rm --cached ${envFile} and commit that, then run this again. No files written.`);
+
+    function ignored() {
+        const { status, error } = runGit(dir, ['check-ignore', '-q', '--', envFile]);
+        if (error || (status !== 0 && status !== 1)) throw unknown;
+        return status === 0;
+    }
+    if (ignored()) return;
+    const text = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
+    fs.writeFileSync(gi, (text && !text.endsWith('\n') ? '\n' : '') + `${envFile}\n`, { flag: CREATE_FILE | fs.constants.O_APPEND });
+    if (!ignored()) throw new Error(`Git would still add ${envFile}, so the key was not saved. Set MASKBREAK_API_KEY yourself.`);
+    ok(`Added ${envFile} to .gitignore and confirmed Git ignores it`);
 }
 
 // ---------------------------------------------------------------- project
-// Is `dir` inside a git work tree? (.git may sit in a parent folder.)
-function inGitRepo(dir) {
-    for (let d = dir; ; d = path.dirname(d)) {
-        if (fs.existsSync(path.join(d, '.git'))) return true;
-        if (path.dirname(d) === d) return false;
-    }
-}
-
 function detectProject(dir) {
     const manifest = projectFile(dir, 'package.json');
     let pkg = null;
@@ -389,11 +386,6 @@ async function init(args) {
 
     // Validate all destinations before creating a helper or saving a key.
     const envPath = project.node && found.save && projectFile(dir, project.envFile);
-    const gi = envPath && inGitRepo(dir) && projectFile(dir, '.gitignore');
-    if (gi && git(dir, 'ls-files', '--error-unmatch', '--', project.envFile) === true) {
-        return fail(`${project.envFile} is already in git, so a key saved there would be shared with your next commit. ` +
-            `Run git rm --cached ${project.envFile} and commit that, then run this again. No files written.`);
-    }
 
     // 2. The server check.
     if (!project.node) {
@@ -403,6 +395,7 @@ async function init(args) {
     } else {
         const rel = helperPath(project);
         const file = projectFile(dir, rel);
+        if (envPath) ensureIgnored(fs.realpathSync(dir), project.envFile);
         if (fs.existsSync(file) && !overwrite) {
             info(`Kept your existing ${rel} (run with --force to replace it)`);
         } else {
@@ -414,18 +407,9 @@ async function init(args) {
         project.helper = rel;
     }
 
-    // 3. The key in the project's env file, and that file out of git.
+    // 3. The key in the project's env file.
     if (envPath) {
         const envFile = project.envFile;
-        if (gi) {
-            const text = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
-            const ignored = () => git(dir, 'check-ignore', '-q', '--', envFile);
-            if (!(ignored() ?? gitignoreCovers(text, envFile))) {
-                fs.writeFileSync(gi, (text && !text.endsWith('\n') ? '\n' : '') + `${envFile}\n`, { flag: CREATE_FILE | fs.constants.O_APPEND });
-                if (ignored() === false) return fail(`Git would still add ${envFile}, so the key was not saved. Set MASKBREAK_API_KEY yourself.`);
-                ok(`Added ${envFile} to .gitignore so the key never reaches git`);
-            }
-        }
         if (readEnvValue(envPath, 'MASKBREAK_API_KEY')) info(`${envFile} already has MASKBREAK_API_KEY: left as it is`);
         else {
             const before = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
@@ -650,4 +634,4 @@ if (require.main === module) {
     main().catch(e => fail(e && e.message ? e.message : String(e)));
 }
 
-module.exports = { parseArgs, readEnvValue, gitignoreCovers, detectProject, helperPath, helperSource, KEY_RE, VERSION };
+module.exports = { parseArgs, readEnvValue, detectProject, helperPath, helperSource, KEY_RE, VERSION };

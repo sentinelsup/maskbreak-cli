@@ -3,7 +3,7 @@
 Set up [Maskbreak](https://maskbreak.com) in your app from the terminal.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.14.tgz maskbreak init
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak init
 ```
 
 Run it in your app's folder. Like every `npx` command, only use it in a project you trust,
@@ -21,9 +21,11 @@ because a project's own npm settings can change what npm runs. It:
    To replace it, pass `--force` once without a value. Setup rejects valued or
    repeated flags before it checks your key or writes files.
 3. **Saves the key** in `.env.local` (Next.js) or `.env`, readable by you only, when
-   you gave it with the prompt or `--key-stdin`. Inside a git repository it adds that
-   file to `.gitignore` and asks git whether that works. If git already has the file,
-   setup stops and writes nothing.
+   you gave it with the prompt or `--key-stdin`. In a Git repository, setup stops
+   before writing anything if Git tracks the file or cannot check the index. It
+   adds an ignore rule if needed and saves the key only after Git confirms the
+   file is ignored. If Git is unavailable, set `MASKBREAK_API_KEY` in your server
+   environment and run `init` without `--key-stdin`.
 4. **Sends one test check** with a fixed test token (a pretend VPN visitor; fixed test
    tokens are free) and prints the answer.
 5. **Prints what is left**: the script tag with your account's site ID, and the two
@@ -36,7 +38,7 @@ Submit the form once in watch mode, then use the verification command from
 setup. For example, replace the sample website with your own public origin:
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.14.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
 ```
 
 Choose `signup`, `login` or `checkout`. Use the public HTTPS origin on port 443.
@@ -56,7 +58,7 @@ from the project root. Preview works offline after npm has downloaded the packag
 The installer reads local source and prints the additions. It never uploads your code.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.14.tgz maskbreak connect --flow=signup
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak connect --flow=signup
 ```
 
 Choose `signup`, `login` or `checkout`. Without a site ID you can preview only.

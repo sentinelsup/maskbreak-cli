@@ -1,6 +1,6 @@
 {
   "name": "maskbreak",
-  "version": "0.4.14",
+  "version": "0.4.16",
   "description": "Preview and install Maskbreak visitor checks on a Node app, then verify the first check in watch mode.",
   "keywords": [
     "maskbreak",
