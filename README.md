@@ -3,7 +3,7 @@
 Set up [Maskbreak](https://maskbreak.com) in your app from the terminal.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak init
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak init
 ```
 
 Run it in your app's folder. Like every `npx` command, only use it in a project you trust,
@@ -38,7 +38,7 @@ Submit the form once in watch mode, then use the verification command from
 setup. For example, replace the sample website with your own public origin:
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
 ```
 
 Choose `signup`, `login` or `checkout`. Use the public HTTPS origin on port 443.
@@ -58,7 +58,7 @@ from the project root. Preview works offline after npm has downloaded the packag
 The installer reads local source and prints the additions. It never uploads your code.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.16.tgz maskbreak connect --flow=signup
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak connect --flow=signup
 ```
 
 Choose `signup`, `login` or `checkout`. Without a site ID you can preview only.

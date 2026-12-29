@@ -299,8 +299,9 @@ async function api(method, route, key, body) {
     });
     // Preserve HTTP errors even when a gateway returned an HTML error page.
     if (!res.ok) {
-        if (res.body) await res.body.cancel();
-        return { status: res.status, json: null };
+        const reason = res.status === 403 ? await res.json().catch(() => null) : null;
+        if (res.body && !res.bodyUsed) await res.body.cancel();
+        return { status: res.status, json: null, code: reason?.code };
     }
     let json;
     try { json = await res.json(); }
@@ -313,6 +314,13 @@ async function api(method, route, key, body) {
 }
 
 // ---------------------------------------------------------------- key
+function refusedKey(answer, key) {
+    // This key is right. A new copy of it would be refused here as well.
+    if (answer.code === 'ip_restricted') return `Your key (${masked(key)}) only works from the addresses on its own list, and this computer is not on it. ` +
+        'Run this from an allowed address, or use a key without a list: https://maskbreak.com/settings#api-keys';
+    return `Maskbreak refused this key (${masked(key)}). Copy it again from https://maskbreak.com/settings#api-keys`;
+}
+
 function promptHidden(question) {
     return new Promise((resolve, reject) => {
         const stdin = process.stdin;
@@ -374,7 +382,7 @@ async function init(args) {
     let setup;
     try { setup = await api('GET', '/v1/setup' + (filters ? '?' + filters : ''), found.key); }
     catch (e) { return fail(`Could not verify setup (${e.message}). Check your connection and run it again.`); }
-    if (setup.status === 401 || setup.status === 403) return fail(`Maskbreak refused this key (${masked(found.key)}). Copy it again from https://maskbreak.com/settings#api-keys`);
+    if (setup.status === 401 || setup.status === 403) return fail(refusedKey(setup, found.key));
     if (setup.status !== 200 || !setup.json) return fail(`Maskbreak answered HTTP ${setup.status}. Try again in a minute.`);
     const s = setup.json;
     if (filters && !confirmedScope(query,s.verification)) {
@@ -560,7 +568,7 @@ async function status(args) {
     const filters = query.toString();
     try { r = await api('GET', '/v1/setup' + (filters ? '?' + filters : ''), found.key); }
     catch (e) { return fail(`Could not verify setup (${e.message}).`); }
-    if (r.status === 401 || r.status === 403) return fail(`Maskbreak refused this key (${masked(found.key)}).`);
+    if (r.status === 401 || r.status === 403) return fail(refusedKey(r, found.key));
     if (r.status !== 200 || !r.json) return fail(`Maskbreak answered HTTP ${r.status}.`);
     const s = r.json;
     const v = s.verification;
