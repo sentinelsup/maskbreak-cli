@@ -3,7 +3,7 @@
 Set up [Maskbreak](https://maskbreak.com) in your app from the terminal.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak init
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.18.tgz maskbreak init
 ```
 
 Run it in your app's folder. Like every `npx` command, only use it in a project you trust,
@@ -12,7 +12,9 @@ because a project's own npm settings can change what npm runs. It:
 1. **Finds your API key**: `MASKBREAK_API_KEY`, else `.env.local` or `.env`, else it
    asks (the key is not shown while you paste it). In a script, pipe the key in with
    `--key-stdin`. Never type it into the command: your terminal history and npm's logs
-   would keep it. It checks the key with Maskbreak before it writes anything.
+   would keep it. If these sources disagree, `init` stops before sending a request
+   or writing files. Choose the project to use and remove or update the conflicting
+   key. Setup verifies that key with Maskbreak before it writes anything.
 2. **Writes the server check**: one function, `checkVisit()`, in `lib/maskbreak.ts`
    (Next.js, `src/lib/` when you use `src/`) or `maskbreak.js` / `maskbreak.ts`
    (Express and other Node apps; CommonJS or ESM to match your `package.json`). It
@@ -31,6 +33,10 @@ because a project's own npm settings can change what npm runs. It:
 5. **Prints what is left**: the script tag with your account's site ID, and the two
    lines to add to the route that handles your form.
 
+Use `--flow`, `--origin` and `--project` at most once each. The CLI and
+generated server check refuse HTTP redirects. If you have an older helper,
+review its changes before replacing it with `init --force`.
+
 Use regular files for the package manifest, helper, environment and Git ignore
 settings. Setup rejects symbolic links and hard-linked files in those locations.
 
@@ -38,7 +44,7 @@ Submit the form once in watch mode, then use the verification command from
 setup. For example, replace the sample website with your own public origin:
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.18.tgz maskbreak status --flow=checkout --origin=https://shop.example.com
 ```
 
 Choose `signup`, `login` or `checkout`. Use the public HTTPS origin on port 443.
@@ -58,7 +64,7 @@ from the project root. Preview works offline after npm has downloaded the packag
 The installer reads local source and prints the additions. It never uploads your code.
 
 ```bash
-npx --package=https://maskbreak.com/downloads/maskbreak-0.4.17.tgz maskbreak connect --flow=signup
+npx --package=https://maskbreak.com/downloads/maskbreak-0.4.18.tgz maskbreak connect --flow=signup
 ```
 
 Choose `signup`, `login` or `checkout`. Without a site ID you can preview only.
@@ -158,7 +164,7 @@ And the call in your route, before your existing code (Express):
 ```javascript
 const { checkVisit } = require('./maskbreak');
 
-app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 app.post('/signup', async (req, res, next) => {
   const { hold } = await checkVisit(req.body, { email: req.body.email, event: 'signup' });
   if (hold) return res.status(hold[0]).json({ error: hold[1] });

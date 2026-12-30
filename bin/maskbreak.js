@@ -35,6 +35,10 @@ function parseArgs(argv) {
     const out = { _: [] };
     for (const a of argv) {
         const m = a.match(/^--([a-z-]+)(?:=(.*))?$/);
+        // Scope is a single choice. Reject ambiguity before a connect preview or a key lookup.
+        if (m && ['flow', 'origin', 'project'].includes(m[1]) && Object.hasOwn(out, m[1])) {
+            throw new Error('Use --' + m[1] + ' only once.');
+        }
         // Reject ambiguous overwrite or installation choices.
         if (m && (m[1] === 'force' || m[1] === 'site') && out[m[1]] !== undefined) out[m[1]] = null;
         else if (m) out[m[1]] = m[2] === undefined ? true : m[2];
@@ -64,15 +68,17 @@ function readEnvValue(file, name) {
         if (error.code === 'ENOENT') return null;
         throw new Error(`Cannot read ${path.basename(file)}. Check file permissions.`);
     }
+    let found;
     for (const line of text.split(/\r?\n/)) {
         const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
         if (!m || m[1] !== name) continue;
         let v = m[2].trim();
+        v = v.replace(/\s+#.*$/, '').trim();
         if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-        else v = v.replace(/\s+#.*$/, '');
-        return v || null;
+        if (found !== undefined && found !== v) throw new Error('Choose a single ' + name + ' in ' + path.basename(file) + '.');
+        found = v;
     }
-    return null;
+    return found ?? null;
 }
 
 function ensureIgnored(dir, envFile) {
@@ -165,7 +171,7 @@ export type MaskbreakCheck = {
 // reportOutcome after your application actually acts. No automatic labels.
 async function sendAttempt(path${T(': string', '')}, data${T(': object', '')}) {
     const response = await fetch('https://maskbreak.com/v1/protection/attempts' + path, {
-        method: 'POST', signal: AbortSignal.timeout(1500),
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(1500),
         headers: { Authorization: 'Bearer ' + process.env.MASKBREAK_API_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
     });
@@ -211,7 +217,7 @@ ${exp} checkVisit(fields${T(': Record<string, any>', '')} = {}, extra${T(': Reco
         try {
             const response = await fetch('https://maskbreak.com/v1/evaluate', {
                 method: 'POST',
-                signal: AbortSignal.timeout(5000),
+                redirect: 'error', signal: AbortSignal.timeout(5000),
                 headers: {
                     Authorization: 'Bearer ' + (process.env.MASKBREAK_API_KEY || ''),
                     'Content-Type': 'application/json'
@@ -293,7 +299,7 @@ ${ts || esm ? '' : '\nmodule.exports = { checkVisit };\n'}`;
 async function api(method, route, key, body) {
     const res = await fetch(apiBase() + route, {
         method,
-        signal: AbortSignal.timeout(15000),
+        redirect: 'error', signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${key}`, 'User-Agent': USER_AGENT, ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
     });
@@ -347,12 +353,23 @@ function promptHidden(question) {
 }
 
 async function findKey(args, dir, project) {
-    if (args['key-stdin']) return { key: fs.readFileSync(0, 'utf8').trim(), from: 'standard input', save: true };
-    if (process.env.MASKBREAK_API_KEY) return { key: process.env.MASKBREAK_API_KEY.trim(), from: 'MASKBREAK_API_KEY', save: false };
+    const sources = [];
+    if (args['key-stdin']) sources.push({ key: fs.readFileSync(0, 'utf8').trim(), from: 'standard input', save: true });
+    if (process.env.MASKBREAK_API_KEY !== undefined) sources.push({ key: process.env.MASKBREAK_API_KEY.trim(), from: 'MASKBREAK_API_KEY', save: false });
     for (const f of ['.env.local', '.env']) {
-        const v = readEnvValue(projectFile(dir, f), 'MASKBREAK_API_KEY');
-        if (v) return { key: v, from: f, save: false };
+        // status can inspect a specific key independently of the installed application.
+        if (sources.length && args._[0] !== 'init') break;
+        const key = readEnvValue(projectFile(dir, f), 'MASKBREAK_API_KEY');
+        if (key === '' && args._[0] === 'init') {
+            throw new Error('Empty MASKBREAK_API_KEY in ' + f + '. Remove or fill in the setting before running init again. No files written.');
+        }
+        if (key) sources.push({ key, from: f, save: false });
     }
+    if (args._[0] === 'init' && sources.some(source => source.key !== sources[0].key)) {
+        throw new Error('Different Maskbreak keys in ' + sources.map(source => source.from).join(', ') +
+            '. Choose the project to use. Remove or update the conflicting setting before running init again. No files written.');
+    }
+    if (sources.length) return sources[0];
     console.log(`Your API key is on ${bold('https://maskbreak.com/settings#api-keys')} (a free account takes a minute: https://maskbreak.com/signup).`);
     try {
         const key = await promptHidden('Paste your API key (it is not shown): ');
